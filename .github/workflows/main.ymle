@@ -1,0 +1,60 @@
+
+name: Build ALTR JARVIS APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Extract project
+        run: |
+          mkdir -p extracted
+          unzip -q ALTR_JARVIS_v16_GEMMA4_repeat_say.zip -d extracted
+
+      - name: Find Gradle project
+        id: find
+        run: |
+          FILE=$(find extracted -type f \( \
+            -name settings.gradle \
+            -o -name settings.gradle.kts \
+          \) | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "Gradle settings file not found!"
+            find extracted -maxdepth 5 -type f | head -100
+            exit 1
+          fi
+
+          DIR=$(dirname "$FILE")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build APK
+        run: |
+          gradle -p "${{ steps.find.outputs.dir }}" assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ALTR-JARVIS-APK
+          path: extracted/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
